@@ -1,0 +1,5 @@
+# 동물번호/폴더 identity를 고쳐야 할 때
+.\repairworker.ps1 9G0VUXK8 2325 -Apply
+
+# 동물번호는 맞고, mp4/csv/BPod/누락 파일만 검사할 때
+.\verifyworker.ps1 9G0VUXK8 -UpdateStatus
