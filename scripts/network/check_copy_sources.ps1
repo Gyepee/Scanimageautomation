@@ -1,8 +1,8 @@
 param(
     [string]$ConfigPath = "C:\Users\ScanImage\Documents\ScanImageAutomation\config\copy_sources_config.json",
-    [string]$Mini2pAuxIp = "172.21.241.8",
-    [string]$TrackingPath = "\\172.21.241.8\data\tracking",
-    [string]$BpodPath = "\\172.21.241.8\Bpod Local",
+    [string]$Mini2pAuxIp = "172.21.241.4",
+    [string]$TrackingPath = "\\172.21.241.4\data\tracking",
+    [string]$BpodPath = "\\172.21.241.4\Bpod Local",
     [string]$LogDir = "C:\Users\ScanImage\Documents\ScanImageAutomation\logs\network",
     [int]$TimeoutMinutes = 10,
     [int]$PollSeconds = 30,
@@ -114,27 +114,35 @@ else {
     Write-Log ("Credentials : configured username '{0}'; password is hidden." -f $Username)
 }
 
+. (Join-Path $PSScriptRoot 'resolve_copy_source_path.ps1')
 while ((Get-Date) -le $deadline) {
-    $pingOk = Test-Connection -ComputerName $Mini2pAuxIp -Count 1 -Quiet
-    $smb445 = Test-TcpPort -ComputerName $Mini2pAuxIp -Port 445
-    $smb139 = Test-TcpPort -ComputerName $Mini2pAuxIp -Port 139
+    $activeTrackingPath = Resolve-CopySourcePath -PrimaryPath $TrackingPath
+    $activeBpodPath = Resolve-CopySourcePath -PrimaryPath $BpodPath
+    $activeHost = $Mini2pAuxIp
+    if ($activeTrackingPath -ne $TrackingPath -or $activeBpodPath -ne $BpodPath) {
+        $activeHost = 'MINI2P2AUX'
+        Write-Log ("Hostname fallback: Tracking={0}; BPod={1}" -f $activeTrackingPath, $activeBpodPath)
+    }
+    $pingOk = Test-Connection -ComputerName $activeHost -Count 1 -Quiet
+    $smb445 = Test-TcpPort -ComputerName $activeHost -Port 445
+    $smb139 = Test-TcpPort -ComputerName $activeHost -Port 139
 
     Write-Log ("Ping={0}; SMB445={1}; SMB139={2}" -f $pingOk, $smb445, $smb139)
 
-    $tracking = Test-SharePath -Path $TrackingPath
-    $bpod = Test-SharePath -Path $BpodPath
+    $tracking = Test-SharePath -Path $activeTrackingPath
+    $bpod = Test-SharePath -Path $activeBpodPath
 
     Write-Log ("Tracking: {0} ({1})" -f $tracking.Ok, $tracking.Reason)
     Write-Log ("BPod    : {0} ({1})" -f $bpod.Ok, $bpod.Reason)
 
     if (-not $tracking.Ok -and ($smb445 -or $smb139)) {
-        Invoke-NetUse -UncPath (Get-ShareRoot -Path $TrackingPath) | Out-Null
-        $tracking = Test-SharePath -Path $TrackingPath
+        Invoke-NetUse -UncPath (Get-ShareRoot -Path $activeTrackingPath) | Out-Null
+        $tracking = Test-SharePath -Path $activeTrackingPath
     }
 
     if (-not $bpod.Ok -and ($smb445 -or $smb139)) {
-        Invoke-NetUse -UncPath (Get-ShareRoot -Path $BpodPath) | Out-Null
-        $bpod = Test-SharePath -Path $BpodPath
+        Invoke-NetUse -UncPath (Get-ShareRoot -Path $activeBpodPath) | Out-Null
+        $bpod = Test-SharePath -Path $activeBpodPath
     }
 
     $trackingOk = [bool]$tracking.Ok

@@ -220,8 +220,8 @@ function Test-StandardManifest {
     } catch {
         return @{ Ok = $false; Reason = "collection_manifest.json parse error"; Flags = @("manifest_parse_error") }
     }
-    if ([string]$manifest.schema_version -ne "2.0") {
-        return @{ Ok = $false; Reason = "manifest schema_version is not 2.0"; Flags = @("manifest_schema_version") }
+    if ([string]$manifest.schema_version -notin @("2.0", "3.0")) {
+        return @{ Ok = $false; Reason = "Unsupported manifest schema_version"; Flags = @("manifest_schema_version") }
     }
     if ([string]$manifest.collection_status -ne "finalized" -or
         [string]::IsNullOrWhiteSpace([string]$manifest.finalized_at)) {
@@ -436,8 +436,8 @@ function Test-QCSessionComplete {
         (-not $isBench2p -and [string]$manifest.setup_type -ne "mini2p")) {
         return @{ Ok = $false; Reason = "Manifest setup_type does not match collection_purpose"; Flags = @("manifest_setup_type") }
     }
-    if ([string]$manifest.schema_version -ne "2.0") {
-        return @{ Ok = $false; Reason = "QC manifest schema_version is not 2.0"; Flags = @("qc_schema_version") }
+    if ([string]$manifest.schema_version -notin @("2.0", "3.0")) {
+        return @{ Ok = $false; Reason = "Unsupported QC manifest schema_version"; Flags = @("qc_schema_version") }
     }
     if ([string]$manifest.collection_status -ne "finalized" -or
         [string]::IsNullOrWhiteSpace([string]$manifest.finalized_at)) {
