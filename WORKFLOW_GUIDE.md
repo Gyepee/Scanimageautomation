@@ -10,10 +10,10 @@
 |---|---:|---|
 | Pre-GRAB Guard | 2.2.0 | 저장 경로·채널·WaveSurfer·PortBlank 설정 확인 |
 | LocalConsolidate | 3.3.0 | 세션 파일 고정, 세 선택지 처리, manifest/job 생성 |
-| CopyWorker | 2.1.0 | TIFF/H5 시간 기준으로 Bonsai·Bpod 복사 |
-| Verifier | 2.1.0 | 세션 파일과 시간·짝·동물 ID 재검증 |
+| CopyWorker | 2.2.0 | TIFF/H5 시간 기준으로 Bonsai·Bpod 복사 후 독립 검증 |
+| Verifier | 2.2.0 | 세션 파일과 시간·짝·동물 ID 재검증 |
 | UploadWorker | 2.1.0 | manifest와 copy status를 통과한 세션만 업로드 |
-| Manifest schema | 2.0 | 수집 목적과 실제 파일 inventory 기록 |
+| Manifest schema | 3.0 | 수집 목적, 실제 파일 inventory, 이미징 시간·Bpod 세션 정보 기록 |
 
 `schema_version`은 데이터 명세 형식의 버전이고, `producer.version`은 그
 manifest를 만든 LocalConsolidate 로직 버전이다. CopyWorker와 Verifier
@@ -169,6 +169,8 @@ CopyWorker는 job 생성시각이나 팝업 확인시각을 사용하지 않는�
   - 0바이트 파일 제외
   - 같은 timestamp token의 MP4/CSV 쌍만 허용
   - 이미징 종료시각과 가장 가까운 완성된 쌍 선택
+  - 이미징 종료시각 기준 5분 이하는 `OK`, 5분 초과 10분 이하는 `WARN`
+  - 10분을 초과한 쌍은 선택하지 않고 `FAIL`
 - Bpod:
   - 동물 ID가 일치하는 개별 MAT 후보를 검사
   - 파일명의 Bpod 시작시각이 이미징 구간과 맞아야 함
@@ -178,12 +180,19 @@ CopyWorker는 job 생성시각이나 팝업 확인시각을 사용하지 않는�
 TIFF/H5 시간 anchor가 없으면 외부 파일을 추측해서 복사하지 않고 실패로
 기록한다.
 
-## Manifest v2
+표준 세션은 복사와 manifest 마감 직후 독립 Verifier를 자동 실행한다. Verifier의
+경고 또는 실패는 최종 `external_copy_status.json`에 합쳐져 업로드 gate가 다시
+확인할 수 있다. FOV QC는 표준 세션용 Bpod 검사를 적용하지 않고 별도 QC gate를
+사용한다.
 
-모든 새 업로드 세션은 `collection_manifest.json`을 가져야 한다. 핵심 필드는:
+## Manifest v3
+
+모든 새 업로드 세션은 `collection_manifest.json`을 가져야 한다. 형식의 기준
+문서는 `MATLAB\UserFunction\COLLECTION_MANIFEST.md`이다. 핵심 필드는:
 
 - `schema_name`: `scanimage_collection_manifest`
-- `schema_version`: `2.0`
+- `schema_version`: `3.0` (LocalConsolidate 3.3.0이 생성. 이전 세션은 기록된
+  `2.0`을 그대로 유지)
 - `producer.name`, `producer.version`
 - `collection_status`: CopyWorker 전에는 `awaiting_external_copy`, 완료 후 `finalized`
 - `setup_type`
@@ -196,6 +205,15 @@ TIFF/H5 시간 anchor가 없으면 외부 파일을 추측해서 복사하지 �
 - `laser_power`
 - `collected_files`: 파일명과 byte 크기의 최종 inventory
 
+3.0에서 추가된 선택 필드(없으면 "알 수 없음"으로 취급):
+
+- `imaging_duration_sec`, `imaging_duration_source`,
+  `passes_imaging_duration_threshold`: 실제 ScanImage 획득 시간과 500초
+  기준 통과 여부. 메타데이터일 뿐 업로드 gate가 아니다.
+- `behavior_sessions`: Bpod session-summary CSV의 세션별 번호·종류·프로토콜·
+  경과 시간·완료 trial 수. CopyWorker가 manifest 마감 시 summary CSV가 하나일
+  때 채운다.
+
 `pending_*`, `needs_manual_classification`, 빈 purpose는 최종 업로드 가능한
 분류가 아니다.
 
@@ -205,7 +223,7 @@ UploadWorker 2.1.0부터 정상 세션과 QC 모두 manifest 기반으로 검사
 
 공통 조건:
 
-- manifest schema 2.0
+- manifest schema 2.0 또는 3.0
 - `collection_status=finalized`
 - `finalized_at` 존재
 - manifest inventory와 실제 파일명/크기가 정확히 일치
@@ -220,6 +238,7 @@ UploadWorker 2.1.0부터 정상 세션과 QC 모두 manifest 기반으로 검사
 - `behavior_training`
 - `behavior_only_experiment`
 - `openfield_experiment`
+- `zstack_imaging`: mini2p z-stack acquisition. 서버 ontology/schema 2.x에도 동일한 값으로 등록한다.
 
 QC의 허용 purpose:
 
