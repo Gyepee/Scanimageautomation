@@ -3,13 +3,15 @@ param(
     [string]$SessionPath,
 
     [double]$MaxBpodImagingDiffMin = 15.0,
+    [double]$TrackingWarnDiffMin = 5.0,
     [double]$MaxTrackingImagingDiffMin = 10.0,
 
     [switch]$UpdateStatus,
-    [switch]$AlertDiscord
+    [switch]$AlertDiscord,
+    [switch]$ExitWithStatus
 )
 
-$script:VerifierVersion = "2.1.0"
+$script:VerifierVersion = "2.2.0"
 
 $ErrorActionPreference = "Stop"
 
@@ -320,6 +322,13 @@ if ($null -eq $trackingCsv) {
             $cmp = Compare-TimeToReference -File $trackingCsv -Reference $imagingRef -LimitMin ([double]$MaxTrackingImagingDiffMin)
             $csvDiff = $cmp.DiffMin
             $csvNote += (" CSV LastWriteTime is {0:n1} min from imaging reference." -f $cmp.DiffMin)
+            if (-not $cmp.Ok) {
+                $csvStatus = "FAIL"
+                $csvNote += (" Exceeds the {0:n1} min maximum." -f $MaxTrackingImagingDiffMin)
+            } elseif ($cmp.DiffMin -gt $TrackingWarnDiffMin) {
+                $csvStatus = "WARN"
+                $csvNote += (" Exceeds the {0:n1} min warning threshold." -f $TrackingWarnDiffMin)
+            }
         }
         $csvCheck = Test-TrackingCsvComplete -Path $trackingCsv.FullName
         if (-not $csvCheck.Ok) {
@@ -435,6 +444,7 @@ $obj = [ordered]@{
     verifier_version = $script:VerifierVersion
     bpod_imaging_max_diff_min = $MaxBpodImagingDiffMin
     tracking_imaging_max_diff_min = $MaxTrackingImagingDiffMin
+    tracking_imaging_warn_diff_min = $TrackingWarnDiffMin
 }
 
 if ($UpdateStatus) {
@@ -464,3 +474,9 @@ if ($AlertDiscord -and $fail -gt 0) {
 }
 
 $obj | ConvertTo-Json -Depth 8
+
+if ($ExitWithStatus) {
+    if ($fail -gt 0) { exit 1 }
+    if ($warn -gt 0) { exit 2 }
+    exit 0
+}

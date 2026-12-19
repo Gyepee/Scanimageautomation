@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $script:Job = $null
-$script:CopyWorkerVersion = "2.1.0"
+$script:CopyWorkerVersion = "2.2.0"
 
 function NowStamp {
     return (Get-Date).ToString("yyyy-MM-dd HH:mm:ss.fff")
@@ -461,6 +461,7 @@ function Select-TrackingPair {
             Video = $null
             Csv = $null
             Token = ""
+            DiffMin = [double]::PositiveInfinity
             Detail = "folder not accessible: $Root"
         }
     }
@@ -490,6 +491,7 @@ function Select-TrackingPair {
             Video = $null
             Csv = $null
             Token = ""
+            DiffMin = [double]::PositiveInfinity
             Detail = "no non-empty, paired Bonsai mp4/CSV candidate started before the imaging end time"
         }
     }
@@ -501,6 +503,7 @@ function Select-TrackingPair {
             Video = $null
             Csv = $null
             Token = ""
+            DiffMin = $csvDiffMin
             Detail = ("closest tracking timestamp file is {0:n1} min from session time; limit is {1:n1} min" -f $csvDiffMin, $MaxDiffMin)
         }
     }
@@ -509,7 +512,43 @@ function Select-TrackingPair {
         Video = $best.Video
         Csv = $best.Csv
         Token = $best.Token
+        DiffMin = $best.DiffMin
         Detail = ("selected non-empty paired Bonsai files by imaging-end time; token {0}, |dt|={1:n1} min" -f $best.Token, $best.DiffMin)
+    }
+}
+
+function Invoke-PostCopyVerifier {
+    param(
+        [string]$SessionPath,
+        [double]$TrackingWarnMin,
+        [double]$TrackingMaxMin,
+        [double]$BpodMaxMin
+    )
+
+    $verifyScript = Join-Path $PSScriptRoot "..\..\scripts\upload\verify_session_folder_for_upload.ps1"
+    if (!(Test-Path -LiteralPath $verifyScript -PathType Leaf)) {
+        return [pscustomobject]@{ Status = "FAIL"; Note = "post-copy verifier script not found: $verifyScript" }
+    }
+
+    # Send verifier output to a log file, never to this worker's stdout. The worker is
+    # launched from MATLAB with an inherited stdout pipe that nobody drains; writing the
+    # verifier's JSON there filled the pipe buffer and blocked the worker forever.
+    $logDir = Join-Path $PSScriptRoot "..\..\logs\copy_worker"
+    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+    $logBase = Join-Path $logDir ("verify_{0}_{1}" -f (Split-Path -Leaf $SessionPath), (Get-Date -Format "yyyyMMdd_HHmmss"))
+    $argLine = ('-NoProfile -ExecutionPolicy Bypass -NonInteractive -File "{0}" -SessionPath "{1}" -MaxBpodImagingDiffMin {2} -TrackingWarnDiffMin {3} -MaxTrackingImagingDiffMin {4} -ExitWithStatus' -f `
+        $verifyScript, $SessionPath,
+        $BpodMaxMin.ToString([Globalization.CultureInfo]::InvariantCulture),
+        $TrackingWarnMin.ToString([Globalization.CultureInfo]::InvariantCulture),
+        $TrackingMaxMin.ToString([Globalization.CultureInfo]::InvariantCulture))
+    $proc = Start-Process -FilePath "powershell.exe" -ArgumentList $argLine -NoNewWindow -Wait -PassThru `
+        -RedirectStandardOutput ($logBase + ".out.log") -RedirectStandardError ($logBase + ".err.log")
+    $exitCode = $proc.ExitCode
+
+    switch ($exitCode) {
+        0 { return [pscustomobject]@{ Status = "OK"; Note = "independent post-copy verification passed" } }
+        2 { return [pscustomobject]@{ Status = "WARN"; Note = "independent post-copy verification completed with warnings (log: $logBase.out.log)" } }
+        default { return [pscustomobject]@{ Status = "FAIL"; Note = "independent post-copy verification failed (exit code $exitCode; log: $logBase.out.log)" } }
     }
 }
 
@@ -680,6 +719,31 @@ function Update-CollectionManifestBehavior {
     }
 }
 
+function Read-BpodBehaviorSessions {
+    param([string]$Path)
+    $rows = @(Import-Csv -LiteralPath $Path)
+    foreach ($group in ($rows | Where-Object { $_.Session -match '^\d+$' } | Group-Object Session)) {
+        $summary = $group.Group | Where-Object RowType -eq 'SESSION' | Select-Object -Last 1
+        $labels = @($group.Group | Where-Object { $_.GoalLabel } | Select-Object -ExpandProperty GoalLabel -Unique)
+        $label = if ($labels.Count -eq 1) { $labels[0] } else { $null }
+        $day = $null
+        if ($label -match '^(SameDay|ChangeDay)_S(\d+)$') {
+            if ([int]$Matches[2] -eq [int]$group.Name) { $day = $Matches[1] } else { $label = $null }
+        }
+        $elapsed = 0.0
+        $trials = 0
+        $protocol = $group.Group | Where-Object { $_.Protocol } | Select-Object -First 1 -ExpandProperty Protocol
+        [ordered]@{
+            session_number = [int]$group.Name
+            session_type = $label
+            day_type = $day
+            protocol = $protocol
+            elapsed_sec = if ([double]::TryParse($summary.ElapsedSec, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$elapsed) -and $elapsed -ge 0 -and -not [double]::IsInfinity($elapsed)) { $elapsed } else { $null }
+            completed_trials = if ([int]::TryParse($summary.CompletedTrials, [ref]$trials)) { $trials } else { $null }
+        }
+    }
+}
+
 function Finalize-CollectionManifest {
     param([string]$Dest)
 
@@ -695,6 +759,19 @@ function Finalize-CollectionManifest {
                 bytes = $_.Length
             }
         })
+        if ($manifest.schema_version -eq '3.0') {
+            $summaries = @(Get-ChildItem -LiteralPath $Dest -File -Filter '*SessionSummary.csv')
+            if ($summaries.Count -eq 1) {
+                try {
+                    $sessions = @(Read-BpodBehaviorSessions -Path $summaries[0].FullName)
+                    if ($sessions.Count) {
+                        $manifest | Add-Member -NotePropertyName behavior_sessions -NotePropertyValue $sessions -Force
+                    }
+                } catch {
+                    Write-Host "[WARN] Could not read Bpod summary metadata: $_"
+                }
+            }
+        }
         $manifest.collected_files = $files
         $manifest.collection_status = "finalized"
         $manifest.finalized_at = NowStamp
@@ -789,11 +866,16 @@ try {
 
     Write-Status -Status "RUNNING" -Message "External copy worker started"
 
+    . (Join-Path $PSScriptRoot '..\..\scripts\network\resolve_copy_source_path.ps1')
+    $job.tracking_root = Resolve-CopySourcePath -PrimaryPath $job.tracking_root
+    $job.bpod_root = Resolve-CopySourcePath -PrimaryPath $job.bpod_root
+
     $sessionTime = Parse-Date $job.session_timestamp
     $dest = [string]$job.data_path
     $exp = [string]$job.experimentID
     $timeDiffWarnMin = if ($null -ne $job.timeDiffWarnMin) { [double]$job.timeDiffWarnMin } else { 5.0 }
     $bpodImagingMaxDiffMin = if ($null -ne $job.bpodImagingMaxDiffMin) { [double]$job.bpodImagingMaxDiffMin } else { 15.0 }
+    $trackingImagingMaxDiffMin = if ($null -ne $job.trackingImagingMaxDiffMin) { [double]$job.trackingImagingMaxDiffMin } else { 10.0 }
     $isFovQc = ([string]$job.collection_mode -eq "fov_qc")
 
     $jobAnimalCode = [string]$job.animalCode
@@ -829,10 +911,11 @@ try {
             Video = $null
             Csv = $null
             Token = ""
+            DiffMin = [double]::PositiveInfinity
             Detail = "tracking selection skipped because no TIFF/H5 imaging-time anchor exists"
         }
     } else {
-        $trackingPair = Select-TrackingPair -Root $job.tracking_root -SessionTime $matchingTime -MaxDiffMin 30.0
+        $trackingPair = Select-TrackingPair -Root $job.tracking_root -SessionTime $matchingTime -MaxDiffMin $trackingImagingMaxDiffMin
     }
     if ($null -eq $trackingPair.Csv) {
         $missingTrackingStatus = if ($isFovQc) { "SKIP" } else { "FAIL" }
@@ -842,6 +925,7 @@ try {
         Add-Item -Label "Tracking timestamps (.csv)" -Pattern "mini2p2_top_video_timestamps*.csv" -Status "OK" -Note $trackingPair.Detail -Src $trackingPair.Csv.FullName
         Add-Item -Label "Tracking video (.mp4)" -Pattern "mini2p2_top_video*.mp4" -Status "FAIL" -Note $trackingPair.Detail
     } else {
+        $trackingTimingStatus = if ($trackingPair.DiffMin -gt $timeDiffWarnMin) { "WARN" } else { "OK" }
         foreach ($pairItem in @(
             @{ Label = "Tracking video (.mp4)"; Pattern = "mini2p2_top_video*.mp4"; File = $trackingPair.Video },
             @{ Label = "Tracking timestamps (.csv)"; Pattern = "mini2p2_top_video_timestamps*.csv"; File = $trackingPair.Csv }
@@ -870,9 +954,9 @@ try {
                         -Job $job | Out-Null
                     continue
                 }
-                Add-Item -Label $pairItem.Label -Pattern $pairItem.Pattern -Status "OK" `
+                Add-Item -Label $pairItem.Label -Pattern $pairItem.Pattern -Status $trackingTimingStatus `
                     -Note ($trackingPair.Detail + "; " + $mp4Check.Note + " mp4 LastWriteTime is ignored because post-session merging can update it.") `
-                    -Src $pairItem.File.FullName -Dst $dst
+                    -Src $pairItem.File.FullName -Dst $dst -TimeDiffMin $trackingPair.DiffMin
             } elseif ($pairItem.Pattern -like "*.csv") {
                 $csvCheck = Test-TrackingCsvComplete -Path $dst
                 if (-not $csvCheck.Ok) {
@@ -881,9 +965,9 @@ try {
                         -Src $pairItem.File.FullName -Dst $dst
                     continue
                 }
-                Add-Item -Label $pairItem.Label -Pattern $pairItem.Pattern -Status "OK" `
+                Add-Item -Label $pairItem.Label -Pattern $pairItem.Pattern -Status $trackingTimingStatus `
                     -Note ($trackingPair.Detail + "; " + $csvCheck.Note) `
-                    -Src $pairItem.File.FullName -Dst $dst
+                    -Src $pairItem.File.FullName -Dst $dst -TimeDiffMin $trackingPair.DiffMin
             } else {
                 Add-Item -Label $pairItem.Label -Pattern $pairItem.Pattern -Status "OK" `
                     -Note $trackingPair.Detail `
@@ -1009,8 +1093,21 @@ try {
 
     Finalize-CollectionManifest -Dest $dest
 
+    if ($isFovQc) {
+        Add-Item -Label "Post-copy verifier" -Pattern "session folder" -Status "SKIP" `
+            -Note "standard-session verifier does not apply to FOV QC collections" -Src $dest
+    } else {
+        $postVerify = Invoke-PostCopyVerifier -SessionPath $dest `
+            -TrackingWarnMin $timeDiffWarnMin `
+            -TrackingMaxMin $trackingImagingMaxDiffMin `
+            -BpodMaxMin $bpodImagingMaxDiffMin
+        Add-Item -Label "Post-copy verifier" -Pattern "session folder" `
+            -Status $postVerify.Status -Note $postVerify.Note -Src $dest
+    }
+
     $fail = @($script:Items | Where-Object status -eq "FAIL").Count
     $failItems = @($script:Items | Where-Object status -eq "FAIL")
+    $allWarnItems = @($script:Items | Where-Object status -eq "WARN")
     $warnItems = @($script:Items | Where-Object { $_.status -eq "WARN" -and $null -ne $_.time_diff_min })
 
     if ($failItems.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($script:DiscordWebhookUrl)) {
@@ -1062,7 +1159,7 @@ try {
 
     if ($fail -gt 0) {
         Write-Status -Status "FAILED" -Message "External copy completed with failures; manual review required" -Items $script:Items
-    } elseif ($warnItems.Count -gt 0) {
+    } elseif ($allWarnItems.Count -gt 0) {
         Write-Status -Status "DONE" -Message "External copy completed with warnings; review required" -Items $script:Items
     } else {
         Write-Status -Status "DONE" -Message "External copy completed" -Items $script:Items
