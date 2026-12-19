@@ -6,14 +6,21 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$CorrectAnimalCode,
 
-    [string]$DataRoot = "F:\Data\jisooj",
-    [string]$BpodRoot = "\\MINI2P2AUX\Bpod Local",
+    [string]$DataRoot = "",
+    [string]$BpodRoot = "",
     [double]$MaxBpodImagingDiffMin = 3.0,
     [string]$Reason = "ScanImage basename/animal label was incorrect during acquisition.",
     [switch]$Apply
 )
 
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($DataRoot) -or [string]::IsNullOrWhiteSpace($BpodRoot)) {
+    . (Join-Path $PSScriptRoot "..\..\scripts\network\resolve_copy_source_path.ps1")
+    $site = Get-ScanImageSiteConfig
+    if ([string]::IsNullOrWhiteSpace($DataRoot)) { $DataRoot = [string]$site.dataRoot }
+    if ([string]::IsNullOrWhiteSpace($BpodRoot)) { $BpodRoot = Resolve-CopySourcePath -PrimaryPath ([string]$site.bpodPath) }
+}
 
 function Write-Step {
     param([string]$Message)

@@ -3,8 +3,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$localRoot = "F:\Data\jisooj"
 $cfg = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+$localRoot = [string]$cfg.dataRoot
+if ([string]::IsNullOrWhiteSpace($localRoot)) { throw "dataRoot is not set in $ConfigPath" }
 $remoteRoot = ([string]$cfg.remoteRoot).TrimEnd('/')
 $dll = @(
     "C:\Program Files (x86)\WinSCP\WinSCPnet.dll",

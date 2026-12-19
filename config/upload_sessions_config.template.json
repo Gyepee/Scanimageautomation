@@ -1,9 +1,9 @@
 ﻿{
   "method": "winscp",
-  "dataRoot": "F:\\Data\\jisooj",
-  "remoteRoot": "/data/jisooj",
+  "dataRoot": "D:\\DATA_ROOT",
+  "remoteRoot": "/REMOTE_DATA_ROOT",
   "qcUploadEnabled": true,
-  "qcRoot": "F:\\Data\\jisooj\\QC",
+  "qcRoot": "D:\\DATA_ROOT\\QC",
   "qcRemoteSubdir": "QC",
   "stateDir": "C:\\Users\\ScanImage\\Documents\\ScanImageAutomation\\state\\upload_state",
   "stableMinutes": 10,
@@ -39,7 +39,7 @@
   "rclone": {
     "path": "rclone",
     "remote": "labserver",
-    "remotePath": "/data/jisooj",
+    "remotePath": "/REMOTE_DATA_ROOT",
     "extraArgs": [
       "--transfers", "1",
       "--checkers", "2",

@@ -5,8 +5,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$repoRoot = "\\MINI2P2AUX\rspace_ops"
-$dataRoot = "F:\Data\jisooj"
+. (Join-Path $PSScriptRoot "..\common\site_config.ps1")
+$site = Get-ScanImageSiteConfig
+if ([string]::IsNullOrWhiteSpace([string]$site.rspaceOpsRoot)) { throw "Site config is missing 'rspaceOpsRoot'." }
+$repoRoot = [string]$site.rspaceOpsRoot
+$dataRoot = [string]$site.dataRoot
 $python = "C:\Users\ScanImage\AppData\Local\Programs\Python\Python312\python.exe"
 $personalConfig = Join-Path $repoRoot "archive\legacy_1_data_qc\config\rspace_personal_conf.legacy_1_data_qc.json"
 $logRoot = Join-Path $repoRoot "outputs\scheduled_raw_imaging"

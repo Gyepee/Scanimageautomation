@@ -12,7 +12,7 @@ themselves, but it is launched by them and depends on their naming rules.
 
 1. ScanImage finishes a grab.
 2. MATLAB user function consolidates local ScanImage outputs into a session
-   folder under `F:\Data\jisooj`.
+   folder under `<dataRoot>`.
 3. MATLAB writes an external copy job under this repo's `state\copy_jobs`.
 4. `workers\CopyWorker\external_copy_worker.ps1` copies Bonsai tracking and
    BPod files into that session folder.
@@ -64,10 +64,10 @@ matching session folder, preserve the imaging number, add the correct
 
 ## Important Runtime Paths
 
-- Data root: `F:\Data\jisooj`
-- Cancelled sessions: `F:\Data\jisooj\_cancelled_sessions\YYYY-MM-DD`
-- Unresolved residuals: `F:\Data\jisooj\_unresolved_sessions\YYYY-MM-DD`
-- Historical preflight archive (legacy only): `F:\Data\jisooj\_archived_by_preflight`
+- Data root: `<dataRoot>`
+- Cancelled sessions: `<dataRoot>\_cancelled_sessions\YYYY-MM-DD`
+- Unresolved residuals: `<dataRoot>\_unresolved_sessions\YYYY-MM-DD`
+- Historical preflight archive (legacy only): `<dataRoot>\_archived_by_preflight`
 - Copy jobs: `state\copy_jobs`
 - Tracking repair jobs: `state\tracking_repair_jobs`
 - Upload state: `state\upload_state`
@@ -109,7 +109,7 @@ Discord should be actionable, not noisy.
 
 Useful records:
 
-- Session status: `F:\Data\jisooj\<SESSION>\external_copy_status.json`
+- Session status: `<dataRoot>\<SESSION>\external_copy_status.json`
 - Upload completion: `state\upload_state\<SESSION>.uploaded.json`
 - Upload logs: `state\upload_state\logs\upload_completed_sessions_YYYYMMDD.log`
 - Tracking repair state: `state\tracking_repair_jobs\*.json`
@@ -126,7 +126,7 @@ Verify and rewrite one session status:
 
 ```powershell
 .\scripts\upload\verify_session_folder_for_upload.ps1 `
-  -SessionPath "F:\Data\jisooj\SESSION_FOLDER_NAME" `
+  -SessionPath "<dataRoot>\SESSION_FOLDER_NAME" `
   -UpdateStatus
 ```
 

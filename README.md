@@ -90,8 +90,9 @@ Each item is intended. Check here before treating it as a fault.
   rewrites it. MP4 and CSV are paired by their Bonsai timestamp token.
 - **Tracking timing:** up to 5 min from imaging end is `OK`, 5-10 min is
   `WARN`, more than 10 min is not selected (`FAIL`).
-- **Copy sources** are `\\172.21.241.4\...`, falling back to `\\MINI2P2AUX\...`
-  when the IP share is unreachable.
+- **Copy sources** use the auxiliary PC's IP (`mini2pAuxIp`) and fall back to
+  its host name (`mini2pAuxHostName`) when the IP share is unreachable. Jobs
+  that still name a legacy IP (`mini2pAuxLegacyIps`) get the same fallback.
 - **Rerunning a job is safe.** Files are copied with overwrite and the status
   and manifest are rewritten.
 
@@ -139,6 +140,22 @@ The real config files are intentionally ignored:
 - `config\upload_sessions_config.json`
 - `config\copy_sources_config.json`
 
+Site-specific values are kept only in these local files, never in code or
+documentation. Scripts read them through `scripts\common\site_config.ps1`
+and stop with an error when a value is missing.
+
+| Key (`copy_sources_config.json`) | Meaning |
+| --- | --- |
+| `mini2pAuxIp` | Current IP of the auxiliary (tracking/BPod) PC |
+| `mini2pAuxLegacyIps` | Earlier IPs that may still appear in old copy jobs |
+| `mini2pAuxHostName` | Host name used when the IP share is unreachable |
+| `trackingPath`, `bpodPath` | Tracking and BPod shares |
+| `dataRoot` | Local session data root, written `<dataRoot>` in the docs |
+| `rspaceOpsRoot` | RSpace operations share used by the backfill script |
+
+`upload_sessions_config.json` holds the upload `dataRoot`, `remoteRoot` and
+server credentials.
+
 ## Useful Commands
 
 Dry-run upload screening:
@@ -154,7 +171,7 @@ Verify a manually repaired session and rewrite its status:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -File "C:\Users\ScanImage\Documents\ScanImageAutomation\scripts\upload\verify_session_folder_for_upload.ps1" `
-  -SessionPath "F:\Data\jisooj\SESSION_FOLDER_NAME" `
+  -SessionPath "<dataRoot>\SESSION_FOLDER_NAME" `
   -UpdateStatus
 ```
 
@@ -163,7 +180,7 @@ Approve a reviewed exception:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -File "C:\Users\ScanImage\Documents\ScanImageAutomation\scripts\upload\set_upload_manual_review.ps1" `
-  -SessionPath "F:\Data\jisooj\SESSION_FOLDER_NAME" `
+  -SessionPath "<dataRoot>\SESSION_FOLDER_NAME" `
   -ReviewedBy "jisoo" `
   -Note "Checked manually; allowed exception." `
   -AllowCopyStatusFailure

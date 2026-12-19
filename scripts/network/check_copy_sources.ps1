@@ -1,8 +1,8 @@
 param(
     [string]$ConfigPath = "C:\Users\ScanImage\Documents\ScanImageAutomation\config\copy_sources_config.json",
-    [string]$Mini2pAuxIp = "172.21.241.4",
-    [string]$TrackingPath = "\\172.21.241.4\data\tracking",
-    [string]$BpodPath = "\\172.21.241.4\Bpod Local",
+    [string]$Mini2pAuxIp = "",
+    [string]$TrackingPath = "",
+    [string]$BpodPath = "",
     [string]$LogDir = "C:\Users\ScanImage\Documents\ScanImageAutomation\logs\network",
     [int]$TimeoutMinutes = 10,
     [int]$PollSeconds = 30,
@@ -27,6 +27,9 @@ if (Test-Path -LiteralPath $ConfigPath) {
     catch {
         throw "Failed to read config file: $ConfigPath. $($_.Exception.Message)"
     }
+}
+if ([string]::IsNullOrWhiteSpace($Mini2pAuxIp) -or [string]::IsNullOrWhiteSpace($TrackingPath) -or [string]::IsNullOrWhiteSpace($BpodPath)) {
+    throw "mini2pAuxIp, trackingPath and bpodPath must be set in $ConfigPath or passed as parameters."
 }
 
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
@@ -120,7 +123,7 @@ while ((Get-Date) -le $deadline) {
     $activeBpodPath = Resolve-CopySourcePath -PrimaryPath $BpodPath
     $activeHost = $Mini2pAuxIp
     if ($activeTrackingPath -ne $TrackingPath -or $activeBpodPath -ne $BpodPath) {
-        $activeHost = 'MINI2P2AUX'
+        $activeHost = [string](Get-ScanImageSiteConfig).mini2pAuxHostName
         Write-Log ("Hostname fallback: Tracking={0}; BPod={1}" -f $activeTrackingPath, $activeBpodPath)
     }
     $pingOk = Test-Connection -ComputerName $activeHost -Count 1 -Quiet

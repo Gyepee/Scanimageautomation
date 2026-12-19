@@ -6,23 +6,24 @@ param(
     [string]$CorrectAnimalCode,
 
     [switch]$Apply,
-    [string]$DataRoot = "F:\Data\jisooj",
-    [string]$BpodRoot = "\\MINI2P2AUX\Bpod Local"
+    [string]$DataRoot = "",
+    [string]$BpodRoot = ""
 )
 
 $ErrorActionPreference = "Stop"
 
 $worker = Join-Path $PSScriptRoot "workers\RepairWorker\repair_wrong_animal_session.ps1"
 
+# DataRoot and BpodRoot default to the site config inside the worker.
 $argsForWorker = @(
     "-NoProfile",
     "-ExecutionPolicy", "Bypass",
     "-File", $worker,
     "-ScanId", $ScanId,
-    "-CorrectAnimalCode", $CorrectAnimalCode,
-    "-DataRoot", $DataRoot,
-    "-BpodRoot", $BpodRoot
+    "-CorrectAnimalCode", $CorrectAnimalCode
 )
+if ($DataRoot) { $argsForWorker += @("-DataRoot", $DataRoot) }
+if ($BpodRoot) { $argsForWorker += @("-BpodRoot", $BpodRoot) }
 if ($Apply) {
     $argsForWorker += "-Apply"
 }

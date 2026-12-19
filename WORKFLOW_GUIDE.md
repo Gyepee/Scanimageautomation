@@ -1,6 +1,6 @@
 # ScanImage 수집·복사·업로드 운영 가이드
 
-이 문서는 `F:\Data\jisooj`에 생성되는 ScanImage 세션이 왜 현재 구조로
+이 문서는 `<dataRoot>`에 생성되는 ScanImage 세션이 왜 현재 구조로
 정리되는지 설명하는 기준 문서다. 코드와 문서가 다르면 코드를 임의로
 추측하지 말고 버전과 로그를 먼저 확인한다.
 
@@ -86,7 +86,7 @@ Cancel
 ### QC
 
 QC 버튼을 눌러도 별도 `QC` 데이터 루트를 사용하지 않는다. 모든 mini2p
-세션은 `F:\Data\jisooj` 아래 같은 폴더 규칙을 사용하고 manifest purpose로
+세션은 `<dataRoot>` 아래 같은 폴더 규칙을 사용하고 manifest purpose로
 구분한다.
 
 - MP4/CSV가 있는 QC
@@ -107,7 +107,7 @@ Cancel은 비정상 종료 세션을 만들지 않기 위한 선택이다. 이�
 TIFF/H5만 다음 경로로 이동한다.
 
 ```text
-F:\Data\jisooj\_cancelled_sessions\YYYY-MM-DD\
+<dataRoot>\_cancelled_sessions\YYYY-MM-DD\
   cancelled_HHMMSS_mmm_scan<SCAN_ID>\
 ```
 
@@ -120,7 +120,7 @@ Cancel 폴더에는 manifest와 CopyWorker job을 만들지 않으며 업로드 
 이전 잔류 파일이 발견되면 다음 위치로 분리한다.
 
 ```text
-F:\Data\jisooj\_unresolved_sessions\YYYY-MM-DD\
+<dataRoot>\_unresolved_sessions\YYYY-MM-DD\
   unresolved_HHMMSS_mmm_before_scan<SCAN_ID>\
 ```
 
@@ -275,14 +275,14 @@ CopyWorker와 UploadWorker는 디스크의 PowerShell 스크립트를 매번 새
 
 ```powershell
 .\scripts\upload\verify_session_folder_for_upload.ps1 `
-  -SessionPath "F:\Data\jisooj\SESSION_FOLDER"
+  -SessionPath "<dataRoot>\SESSION_FOLDER"
 ```
 
 검증 결과를 상태 JSON에 반영:
 
 ```powershell
 .\scripts\upload\verify_session_folder_for_upload.ps1 `
-  -SessionPath "F:\Data\jisooj\SESSION_FOLDER" `
+  -SessionPath "<dataRoot>\SESSION_FOLDER" `
   -UpdateStatus
 ```
 

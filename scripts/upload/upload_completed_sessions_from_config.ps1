@@ -15,8 +15,11 @@ if (-not (Test-Path $ConfigPath)) {
 
 $cfg = Get-Content -Path $ConfigPath -Raw | ConvertFrom-Json
 
-$DataRoot = if ($cfg.dataRoot) { [string]$cfg.dataRoot } else { "F:\Data\jisooj" }
-$RemoteRoot = if ($cfg.remoteRoot) { [string]$cfg.remoteRoot } else { "/data/jisooj" }
+if (-not $cfg.dataRoot -or -not $cfg.remoteRoot) {
+    throw "dataRoot and remoteRoot must be set in $ConfigPath."
+}
+$DataRoot = [string]$cfg.dataRoot
+$RemoteRoot = [string]$cfg.remoteRoot
 $QcUploadEnabled = if ($null -ne $cfg.qcUploadEnabled) { [bool]$cfg.qcUploadEnabled } else { $false }
 $QcRoot = if ($cfg.qcRoot) { [string]$cfg.qcRoot } else { Join-Path $DataRoot "QC" }
 $QcRemoteSubdir = if ($cfg.qcRemoteSubdir) { [string]$cfg.qcRemoteSubdir } else { "QC" }

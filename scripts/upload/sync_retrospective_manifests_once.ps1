@@ -4,7 +4,6 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$localRoot = "F:\Data\jisooj"
 $animalPattern = '^JJ_ROS-(2172|2309|2314|2316|2325|2326|2329)_.*_scan.*_sess'
 $stateRoot = "C:\Users\ScanImage\Documents\ScanImageAutomation\state\manifest_sync"
 New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
@@ -17,6 +16,8 @@ function Write-Log([string]$Message) {
 }
 
 $cfg = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+$localRoot = [string]$cfg.dataRoot
+if ([string]::IsNullOrWhiteSpace($localRoot)) { throw "dataRoot is not set in $ConfigPath" }
 $remoteRoot = ([string]$cfg.remoteRoot).TrimEnd('/')
 $dllCandidates = @(
     "C:\Program Files (x86)\WinSCP\WinSCPnet.dll",

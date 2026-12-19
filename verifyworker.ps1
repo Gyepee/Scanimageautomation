@@ -4,10 +4,15 @@ param(
 
     [switch]$UpdateStatus,
     [switch]$AlertDiscord,
-    [string]$DataRoot = "F:\Data\jisooj"
+    [string]$DataRoot = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($DataRoot)) {
+    . (Join-Path $PSScriptRoot "scripts\common\site_config.ps1")
+    $DataRoot = [string](Get-ScanImageSiteConfig).dataRoot
+}
 
 if (!(Test-Path -LiteralPath $DataRoot -PathType Container)) {
     throw "DataRoot not found: $DataRoot"
