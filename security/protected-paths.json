@@ -1,0 +1,15 @@
+{
+  "roots": [
+    ".",
+    "C:\\Users\\ScanImage\\Documents\\MATLAB\\UserFunction"
+  ],
+  "protectedFiles": [
+    "AGENTS.md",
+    "SECURITY_CONSTITUTION.ko.md",
+    "security/protected-paths.json",
+    "security/Test-SecurityConstitution.ps1",
+    "security/Report-UnauthorizedChangeAttempt.ps1",
+    "security/Install-SecurityConstitution.ps1",
+    "security/Update-SecurityBaseline.ps1"
+  ]
+}
