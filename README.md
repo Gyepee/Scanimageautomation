@@ -1,7 +1,7 @@
 # ScanImageAutomation
 
 Operational PowerShell automation for ScanImage session cleanup, external file
-copying, upload gating, and Discord notifications.
+copying, and upload gating.
 
 This repository intentionally tracks only reusable code and templates. Runtime
 state, logs, machine-specific configs, and backups are ignored by git.
@@ -13,9 +13,15 @@ see `WORKFLOW_GUIDE.md`. Legacy recovery commands remain in `OPERATIONS.md`.
 ## Active Automations
 
 - `ScanImageCompletedSessionUpload`
-  - Runs daily at 20:00.
+  - Runs daily at 17:00 and 19:00 local time. Task Scheduler shows 18:00 and
+    20:00 because the triggers were saved in summer time.
   - Calls `scripts\upload\upload_completed_sessions_from_config.ps1`.
   - Uploads complete session folders after local validation.
+
+- `ScanImageSecurityConstitutionWatch`
+  - Runs daily at 00:00.
+  - Calls `security\Test-SecurityConstitution.ps1` and alerts through
+    `SCANIMAGE_SECURITY_WEBHOOK_URL` when protected files change.
 
 - `ScanImageCopySourceNetworkCheck`
   - Runs daily at 00:00.
@@ -41,7 +47,8 @@ see `WORKFLOW_GUIDE.md`. Legacy recovery commands remain in `OPERATIONS.md`.
   - Ignores metadata files when checking folder stability.
 
 - `scripts\upload\verify_session_folder_for_upload.ps1`
-  - Manual repair helper.
+  - Independent verifier. The CopyWorker runs it automatically after every
+    standard session copy; it is also the manual repair helper.
   - Re-checks a session folder after files are manually fixed and can rewrite
     `external_copy_status.json` with `-UpdateStatus`.
 
@@ -54,7 +61,71 @@ see `WORKFLOW_GUIDE.md`. Legacy recovery commands remain in `OPERATIONS.md`.
   - Verifies the tracking and BPod network shares.
 
 - `scripts\discord\Send-DiscordAlert.ps1`
-  - Shared Discord webhook sender.
+  - Shared Discord webhook sender. Upload, copy, verifier and tracking-repair
+    alerts are disabled (`discord.enabled: false`) since 2026-12-19; results
+    are in logs and status files only. Security alerts are separate and stay on.
+
+## Expected Behavior
+
+Each item is intended. Check here before treating it as a fault.
+
+### CopyWorker
+
+- **Output goes to log files.** MATLAB starts the worker with
+  `start "" /B ... > <job>_worker.log 2>&1`, and the verifier writes to
+  `logs\copy_worker\`. Why: with `start /B` the worker inherits MATLAB's
+  `system()` pipe, which nobody reads; once it filled, workers stopped forever
+  at `RUNNING` (2026-12-10 to 12-18).
+- **Time anchor is the TIFF/H5 file time**, not the consolidation or popup
+  time. Why: consolidation can happen long after acquisition.
+- **The BPod `.mat` is chosen by the start time in its file name**, which must
+  overlap the imaging interval. Summary `.txt`/`.csv` are paired to that
+  `.mat` by name. These files must match the session date.
+- **The protocol backup `.m` can carry another session's date** in its name.
+  Why: BPod keeps the protocol file's original modification time, so every
+  backup has the protocol's last edit time and the worker takes any one of
+  them. The file is protocol code, not session data; its content only changes
+  when the protocol is edited. Its date is not checked.
+- **Tracking MP4 modification time is ignored.** Why: post-session merging
+  rewrites it. MP4 and CSV are paired by their Bonsai timestamp token.
+- **Tracking timing:** up to 5 min from imaging end is `OK`, 5-10 min is
+  `WARN`, more than 10 min is not selected (`FAIL`).
+- **Copy sources** are `\\172.21.241.4\...`, falling back to `\\MINI2P2AUX\...`
+  when the IP share is unreachable.
+- **Rerunning a job is safe.** Files are copied with overwrite and the status
+  and manifest are rewritten.
+
+### Manifest
+
+- **Training sessions:** `behavior_sessions[].session_type` and `day_type`
+  are `"training"`. A session stopped early has `elapsed_sec: null` and keeps
+  its `completed_trials`; this is a valid training record. Rules and fields
+  are defined in `COLLECTION_MANIFEST.md` and `README.md` of the ScanimagePC
+  repository (`Documents\MATLAB\UserFunction`).
+
+### Upload
+
+- **Window:** the scheduled run takes session folders whose modification time
+  is within `sinceDays` (5). Older sessions need
+  `-SessionDate yyyy-MM-dd`.
+- **Stability wait:** a folder waits until its newest file is at least
+  `stableMinutes` (10) old. After a copy rerun, expect `WAIT ... not stable
+  yet` for 10 minutes.
+- **`WAIT ... CopyWorker status is RUNNING`** has no timeout. If it lasts
+  longer than a session copy (minutes), check for a stuck
+  `external_copy_worker.ps1` process.
+- **WinSCP `Error creating folder ... Error code 4`** appears when the remote
+  folder already exists. It is harmless; the session result is the following
+  `DONE` or `FAILED` line.
+- **`SKIP already uploaded`** means the upload state already records the
+  session, for example from the other daily run.
+- **Warnings do not block upload** (`allowWarnings: true`); failures do.
+
+### Verifier
+
+- Checks the `.mat` start time against the imaging interval, summary and
+  tracking file times, and animal codes. For the protocol backup `.m` it
+  checks only presence and animal code.
 
 ## Local Configs
 
