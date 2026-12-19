@@ -764,6 +764,14 @@ function Finalize-CollectionManifest {
             if ($summaries.Count -eq 1) {
                 try {
                     $sessions = @(Read-BpodBehaviorSessions -Path $summaries[0].FullName)
+                    # Training sessions are recorded as "training", never null, so a
+                    # missing label cannot be mistaken for a training session.
+                    if ([string]$manifest.collection_purpose -eq 'behavior_training') {
+                        foreach ($s in $sessions) {
+                            $s.session_type = 'training'
+                            $s.day_type = 'training'
+                        }
+                    }
                     if ($sessions.Count) {
                         $manifest | Add-Member -NotePropertyName behavior_sessions -NotePropertyValue $sessions -Force
                     }
