@@ -44,6 +44,14 @@ function Write-Status {
     $obj | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $script:StatusPath -Encoding UTF8
 }
 
+# collection_manifest.json is read by the server, so it is written as UTF-8
+# without a BOM (Set-Content -Encoding UTF8 adds one in PowerShell 5.1).
+function Write-ManifestJson {
+    param([Parameter(Mandatory = $true)] $Manifest, [Parameter(Mandatory = $true)] [string]$Path)
+    $json = ($Manifest | ConvertTo-Json -Depth 12) + [Environment]::NewLine
+    [IO.File]::WriteAllText($Path, $json, (New-Object Text.UTF8Encoding($false)))
+}
+
 function Add-Item {
     param(
         [string]$Label,
@@ -704,14 +712,14 @@ function Update-CollectionManifestBehavior {
     }
 
     try {
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($null -eq $manifest.PSObject.Properties["behavior_protocol"]) {
             $manifest | Add-Member -NotePropertyName behavior_protocol -NotePropertyValue $BehaviorType
         } else {
             $manifest.behavior_protocol = $BehaviorType
         }
         $tmpPath = "$manifestPath.tmp"
-        $manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $tmpPath -Encoding UTF8
+        Write-ManifestJson -Manifest $manifest -Path $tmpPath
         Move-Item -LiteralPath $tmpPath -Destination $manifestPath -Force
         Write-Host "[OK] Collection manifest behavior type: $BehaviorType"
     } catch {
@@ -750,7 +758,7 @@ function Finalize-CollectionManifest {
     $manifestPath = Join-Path $Dest "collection_manifest.json"
     if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf)) { return }
     try {
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $files = @(Get-ChildItem -LiteralPath $Dest -File | Where-Object {
             $_.Name -notin @("collection_manifest.json", "external_copy_status.json")
         } | Sort-Object Name | ForEach-Object {
@@ -784,7 +792,7 @@ function Finalize-CollectionManifest {
         $manifest.collection_status = "finalized"
         $manifest.finalized_at = NowStamp
         $tmpPath = "$manifestPath.tmp"
-        $manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $tmpPath -Encoding UTF8
+        Write-ManifestJson -Manifest $manifest -Path $tmpPath
         Move-Item -LiteralPath $tmpPath -Destination $manifestPath -Force
         Write-Host "[OK] Collection manifest finalized with $($files.Count) files"
     } catch {
@@ -798,7 +806,7 @@ function Set-QCManifestClassification {
     $manifestPath = Join-Path $Dest "collection_manifest.json"
     if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf)) { return }
     try {
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $capture = $manifest.qc_capture
         if ($HasTrackingVideo) {
             $manifest.collection_purpose = "openfield_fov_qc"
@@ -819,7 +827,7 @@ function Set-QCManifestClassification {
         }
         $manifest.PSObject.Properties.Remove("qc_capture")
         $tmpPath = "$manifestPath.tmp"
-        $manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $tmpPath -Encoding UTF8
+        Write-ManifestJson -Manifest $manifest -Path $tmpPath
         Move-Item -LiteralPath $tmpPath -Destination $manifestPath -Force
     } catch {
         Write-Host "[WARN] Could not classify QC manifest: $_"
@@ -832,7 +840,7 @@ function Set-StandardManifestClassification {
     $manifestPath = Join-Path $Dest "collection_manifest.json"
     if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf)) { return }
     try {
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $hasPower = $false
         foreach ($beam in @($manifest.laser_power.beams)) {
             if (($null -ne $beam.power_fraction -and [double]$beam.power_fraction -gt 0) -or
@@ -855,7 +863,7 @@ function Set-StandardManifestClassification {
             $manifest.PSObject.Properties.Remove("utlens_z")
         }
         $tmpPath = "$manifestPath.tmp"
-        $manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $tmpPath -Encoding UTF8
+        Write-ManifestJson -Manifest $manifest -Path $tmpPath
         Move-Item -LiteralPath $tmpPath -Destination $manifestPath -Force
     } catch {
         Write-Host "[WARN] Could not classify standard manifest: $_"

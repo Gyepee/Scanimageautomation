@@ -219,7 +219,7 @@ function Test-StandardManifest {
         return @{ Ok = $false; Reason = "collection_manifest.json is missing"; Flags = @("manifest_missing") }
     }
     try {
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch {
         return @{ Ok = $false; Reason = "collection_manifest.json parse error"; Flags = @("manifest_parse_error") }
     }
@@ -428,7 +428,7 @@ function Test-QCSessionComplete {
     }
 
     try {
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch {
         return @{ Ok = $false; Reason = "collection_manifest.json parse error"; Flags = @("qc_manifest_parse_error") }
     }
@@ -519,7 +519,7 @@ function Test-IsQCSession {
     $manifestPath = Join-Path $Dir.FullName "collection_manifest.json"
     if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
         try {
-            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if ([string]$manifest.collection_purpose -in @(
                 "pending_qc_classification", "headfixed_fov_qc", "openfield_fov_qc",
                 "bench2p_zstack", "bench2p_fov_qc")) {

@@ -103,6 +103,9 @@ Each item is intended. Check here before treating it as a fault.
   its `completed_trials`; this is a valid training record. Rules and fields
   are defined in `COLLECTION_MANIFEST.md` and `README.md` of the ScanimagePC
   repository (`Documents\MATLAB\UserFunction`).
+- **Encoding:** `collection_manifest.json` is written as UTF-8 without a BOM
+  by MATLAB and the CopyWorker, and read back as UTF-8. Manifests written
+  before 2026-12-19 have a BOM; the server removes it.
 
 ### Upload
 

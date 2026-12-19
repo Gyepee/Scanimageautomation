@@ -45,7 +45,7 @@ $dirs = @(Get-ChildItem -LiteralPath $localRoot -Directory | Where-Object {
     $manifestPath = Join-Path $_.FullName 'collection_manifest.json'
     if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { return $false }
     try {
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
         return ([string]$manifest.collection_purpose -eq 'headfixed_fov_qc' -and
             [string]$manifest.data_use_notes -like '*Moved from the legacy QC subfolder*')
     }
@@ -68,7 +68,7 @@ try {
             if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
                 throw "local manifest missing"
             }
-            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if ([string]$manifest.schema_version -ne '2.0') {
                 throw "local manifest is not schema 2.0"
             }
